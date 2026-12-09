@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gafas</title>
+<style>
+/* Hub for the Display glasses: one big button per app, bright on black. */
+:root{--bg:#000;--ink:#fff;--dim:#b9c2c9;--acc:#ffd166}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font:26px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{min-height:100%;padding:32px;display:grid;align-content:start;gap:18px}
+h1{font-size:40px}
+p{color:var(--dim);font-size:22px}
+nav{display:grid;gap:14px}
+a{display:grid;gap:4px;color:var(--ink);text-decoration:none;background:#1a1a1a;border:2px solid #444;border-radius:16px;padding:18px 22px}
+a b{font-size:30px}
+a span{color:var(--dim);font-size:22px}
+a:focus,a:focus-visible{outline:none;border-color:var(--acc)}
+a:focus b{color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Gafas</h1>
+  <p>Apps para las Display. Desliza para elegir y toca para abrir.</p>
+  <nav id="apps">
+    <a href="roma/"><b>Roma · miércoles 9</b><span>12 paradas, de Piazza di Spagna al Quirinale</span></a>
+  </nav>
+</main>
+<script>
+{
+const links = [...document.querySelectorAll('#apps a')];
+let k = 0;
+links[0].focus();
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') k = Math.min(links.length - 1, k + 1);
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') k = Math.max(0, k - 1);
+  else return;
+  links[k].focus();
+  e.preventDefault();
+});
+}
+</script>
+</body>
+</html>
