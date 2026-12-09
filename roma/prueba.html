@@ -7,9 +7,9 @@
 <meta name="description" content="Prueba: qué tipo de link de mapa abre la navegación desde las gafas.">
 <title>Probar mapas</title>
 <style>
-/* Experiment: which kind of maps link, if any, the Display glasses hand off
-   to Meta's own navigation. Each option targets the stop currently open in
-   the Rome route (shared through localStorage on the same origin). */
+/* Experiment: whether anything inside the glasses web app can hand a place to
+   Meta's own navigation. Each option targets the stop currently open in the
+   Rome route (shared through localStorage on the same origin). */
 :root{--bg:#000;--ink:#fff;--dim:#b9c2c9;--acc:#ffd166;--go:#7ee0a4}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;background:var(--bg);color:var(--ink);font:24px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
@@ -28,46 +28,61 @@ a:focus,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px;color:va
 <body>
 <main id="root">
   <h1>Navegar a <span id="dest"></span></h1>
-  <p class="sub">Pellizca una opción. Si no pasa nada, vuelve con Atrás y prueba la siguiente. Cuéntale a Jarvis cuál número funcionó.</p>
+  <p class="sub">Pellizca una opción. Si no pasa nada, vuelve con Atrás y prueba la siguiente. Cuéntale a Jarvis qué hizo cada número.</p>
   <ol id="opts"></ol>
   <p id="status" aria-live="polite"></p>
 </main>
 <script>
 {
 const STOPS = [
-  ['Piazza di Spagna', 41.9060, 12.4828], ['Via Condotti', 41.9049, 12.4810], ['Galleria Alberto Sordi', 41.9008, 12.4803],
-  ['Ristorante Abruzzi', 41.8985, 12.4829], ['Piazza Venezia', 41.8946, 12.4831], ['Pantheon', 41.8986, 12.4769],
-  ['Piazza Navona', 41.8992, 12.4731], ['Fontana di Trevi', 41.9009, 12.4833], ['Polo Ralph Lauren', 41.9037, 12.4794],
-  ['Pandora', 41.9064, 12.4780], ['San Crispino', 41.9017, 12.4850], ['Piazza del Quirinale', 41.8996, 12.4870]
+  ['Piazza di Spagna', 'tNmWRnrAJG4cbZVm9'], ['Via Condotti', 'hRR8wZ12vEZx1yXh8'], ['Galleria Alberto Sordi', 'GLgRuBQaAgttBUZq5'],
+  ['Ristorante Abruzzi', 'AkzMkjGRrK2GRVEg8'], ['Piazza Venezia', 'DCu2VQxXxHv56uaV7'], ['Pantheon', 'hNWPAAK3Qy9N7CLv6'],
+  ['Piazza Navona', 'j9MVj876Bd2ucJZW7'], ['Fontana di Trevi', 'tU29Mo58siBxwg2g8'], ['Polo Ralph Lauren', 'vqjgAbrpwRuZb4SLA'],
+  ['Pandora', 'KndVtX3RoxCjPbo4A'], ['San Crispino', 'eBEdbmFo9wGoeYwv5'], ['Piazza del Quirinale', 'RLQrzgMd7x3my8uP7']
 ];
 let k = 0;
 try { const s = parseInt(localStorage.getItem('roma-gafas-mie9'), 10); if (s >= 0 && s < STOPS.length) k = s; } catch (e) {}
-const [name, lat, lng] = STOPS[k];
-const ll = lat + ',' + lng, q = encodeURIComponent(name + ', Roma');
+const [name, code] = STOPS[k];
+const link = 'https://maps.app.goo.gl/' + code;
+const st = document.getElementById('status');
+// Round 1 (Google Maps, geo:, google.navigation:, Apple Maps links) did nothing on
+// the glasses. Round 2: the exact Google Maps short link, and the Web Share API,
+// which is how the phone hands a place to Meta AI.
 const OPTIONS = [
-  ['Google Maps, caminando', 'misma ventana', 'https://www.google.com/maps/dir/?api=1&destination=' + ll + '&travelmode=walking', ''],
-  ['Google Maps, caminando', 'ventana nueva', 'https://www.google.com/maps/dir/?api=1&destination=' + ll + '&travelmode=walking', '_blank'],
-  ['Google Maps, el lugar', 'por nombre', 'https://maps.google.com/?q=' + q, ''],
-  ['geo:', 'link de mapa estándar', 'geo:' + ll + '?q=' + ll + '(' + encodeURIComponent(name) + ')', ''],
-  ['google.navigation:', 'navegación de Android', 'google.navigation:q=' + ll + '&mode=w', ''],
-  ['Apple Maps, caminando', '', 'https://maps.apple.com/?daddr=' + ll + '&dirflg=w', ''],
-  ['Meta AI', 'pedirle la navegación', 'meta-ai://promptresponse?prompttext=' + encodeURIComponent('Navigate me to ' + name + ', Rome, Italy') + '&enableautosend=true&entrylocation=TAB_COMPOSER', '']
+  ['Compartir', 'como en el teléfono', () => {
+    if (!navigator.share) { st.textContent = 'Las gafas no tienen "Compartir" (navigator.share no existe).'; return; }
+    navigator.share({ url: link }).then(() => { st.textContent = 'Compartido. ¿Partió la navegación?'; })
+      .catch(e => { st.textContent = 'Compartir falló: ' + (e && e.name ? e.name : e); });
+  }],
+  ['Compartir con nombre', '', () => {
+    if (!navigator.share) { st.textContent = 'Las gafas no tienen "Compartir".'; return; }
+    navigator.share({ title: name, text: name + ', Roma', url: link }).then(() => { st.textContent = 'Compartido. ¿Partió la navegación?'; })
+      .catch(e => { st.textContent = 'Compartir falló: ' + (e && e.name ? e.name : e); });
+  }],
+  ['Link corto de Maps', 'misma ventana', link, ''],
+  ['Link corto de Maps', 'ventana nueva', link, '_blank'],
+  ['Meta AI', 'link meta-ai://', 'meta-ai://promptresponse?prompttext=' + encodeURIComponent('Navigate me to ' + name + ', Rome, Italy') + '&enableautosend=true&entrylocation=TAB_COMPOSER', '']
 ];
 document.getElementById('dest').textContent = name;
 const ol = document.getElementById('opts');
-OPTIONS.forEach(([label, note, href, target], n) => {
+OPTIONS.forEach(([label, note, action, target], n) => {
   const li = document.createElement('li'), a = document.createElement('a');
-  a.href = href;
-  if (target) { a.target = target; a.rel = 'noopener'; }
   a.textContent = (n + 1) + '. ' + label;
   if (note) { const s = document.createElement('small'); s.textContent = note; a.appendChild(s); }
-  a.addEventListener('click', () => {
-    const st = document.getElementById('status');
-    st.textContent = 'Probando el ' + (n + 1) + '…';
-    setTimeout(() => { if (!document.hidden) st.textContent = 'Con el ' + (n + 1) + ' no pasó nada: prueba el ' + Math.min(n + 2, OPTIONS.length) + '.'; }, 2500);
-  });
+  if (typeof action === 'function') {
+    a.href = '#';
+    a.addEventListener('click', e => { e.preventDefault(); st.textContent = 'Probando el ' + (n + 1) + '…'; action(); });
+  } else {
+    a.href = action;
+    if (target) { a.target = target; a.rel = 'noopener'; }
+    a.addEventListener('click', () => {
+      st.textContent = 'Probando el ' + (n + 1) + '…';
+      setTimeout(() => { if (!document.hidden) st.textContent = 'Con el ' + (n + 1) + ' no pasó nada.'; }, 2500);
+    });
+  }
   li.appendChild(a); ol.appendChild(li);
 });
+st.textContent = 'Compartir en las gafas: ' + (navigator.share ? 'sí existe' : 'no existe');
 ol.querySelector('a').focus();
 }
 </script>
