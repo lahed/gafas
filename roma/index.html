@@ -10,8 +10,11 @@
 /* Web App for Meta Ray-Ban Display (custom UI, fixed 600x600 canvas).
    The display is additive: black is transparent, so bright text on black.
    Swipe left/right (arrow keys) changes stop; pinch (Enter) starts or stops
-   the in-app navigation: an arrow and the distance to the stop, from the
-   phone's location and the glasses' compass. */
+   the in-app navigation. On the walking route to the stop it shows a mini map
+   (heading-up when the glasses' compass works) and the next turn; off the
+   route it falls back to a straight arrow. Routes come from OpenStreetMap
+   (routing.openstreetmap.de, foot profile), precomputed between the stops, so
+   the wearer's position never leaves the glasses. */
 :root{--bg:#000;--ink:#fff;--dim:#b9c2c9;--acc:#ffd166;--go:#7ee0a4}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;background:var(--bg);color:var(--ink);font:26px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
@@ -24,13 +27,17 @@ body{display:grid;place-items:center}
 .card{display:grid;align-content:start;gap:12px;min-height:0;overflow:hidden}
 h1{font-size:40px;line-height:1.1}
 .what{font-size:26px}
-.nav{display:none;grid-template-columns:150px 1fr;align-items:center;gap:20px}
+.nav{display:none;grid-template-columns:240px 1fr;align-items:center;gap:20px}
+.navigating h1{font-size:30px}
+#map{display:none;width:240px;height:240px;border:2px solid #333;border-radius:18px}
+.routed #map{display:block}
+.routed #arrow{display:none}
 .navigating .what{display:none}
 .navigating .nav{display:grid}
-#arrow{width:150px;height:150px;transition:transform .3s linear}
+#arrow{width:150px;height:150px;margin:45px;transition:transform .3s linear}
 #arrow path{fill:var(--go)}
 .dist{font-size:56px;font-weight:700;color:var(--go);font-variant-numeric:tabular-nums;line-height:1}
-.dir{font-size:24px;color:var(--ink);margin-top:8px}
+.dir{font-size:26px;color:var(--ink);margin-top:8px;line-height:1.2}
 .note{font-size:20px;color:var(--dim);margin-top:6px}
 .arrived .dist{color:var(--acc)}
 .arrived #arrow path{fill:var(--acc)}
@@ -50,7 +57,7 @@ button:disabled{opacity:.3}
     <h1 id="name"></h1>
     <p class="what" id="what"></p>
     <div class="nav">
-      <svg id="arrow" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4 L88 88 L50 68 L12 88 Z"/></svg>
+      <div><svg id="map" viewBox="0 0 240 240" aria-hidden="true"></svg><svg id="arrow" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4 L88 88 L50 68 L12 88 Z"/></svg></div>
       <div>
         <div class="dist" id="dist">…</div>
         <div class="dir" id="dir">Buscando tu ubicación…</div>
@@ -82,7 +89,55 @@ const STOPS = [
   ['17:25', 'San Crispino', 'Gelato, vaso chico. Solo sirven en vaso.', [41.9017, 12.4850]],
   ['17:40', 'Piazza del Quirinale', 'Roma de noche, con San Pedro iluminado al fondo. Fin del recorrido: al hotel. 🎄', [41.8996, 12.4870]]
 ];
-const ARRIVE_M = 30;
+// Walking route to each stop: leg i ends at STOPS[i] (leg 0 starts at Piazza Barberini).
+// line: [[lat, lng]…]; steps: [lat, lng, type, modifier, street, metres to the next step].
+const ROUTES = [{"d":600,"line":[[41.90378,12.48822],[41.90359,12.48798],[41.90359,12.48795],[41.9036,12.48793],[41.90393,12.48735],[41.90394,12.48735],[41.90395,12.48733],[41.90395,12.48732],[41.90396,12.4873],[41.904,12.48724],[41.90407,12.48711],[41.9041,12.48705],[41.90411,12.48704],[41.90422,12.48684],[41.90423,12.48683],[41.90424,12.48681],[41.90425,12.4868],[41.90426,12.48678],[41.90439,12.48654],[41.90442,12.4865],[41.90465,12.48607],[41.90468,12.48603],[41.90469,12.48602],[41.9047,12.48599],[41.90472,12.48595],[41.90474,12.48594],[41.90475,12.48593],[41.90476,12.4859],[41.90479,12.48582],[41.9048,12.48582],[41.90479,12.48577],[41.90483,12.4857],[41.90519,12.48509],[41.90527,12.48495],[41.90545,12.48462],[41.90547,12.4846],[41.90587,12.48387],[41.90587,12.48386],[41.90599,12.48364],[41.90591,12.48355],[41.906,12.48339],[41.90595,12.48333],[41.90595,12.48332],[41.90595,12.48331],[41.90595,12.4833],[41.90595,12.48327],[41.90596,12.48324],[41.90597,12.48321],[41.90599,12.48319],[41.906,12.48317],[41.90601,12.48315],[41.90603,12.48313],[41.90607,12.4831],[41.90606,12.48308],[41.90607,12.48306],[41.90597,12.48296],[41.90592,12.48291],[41.90587,12.48288],[41.9059,12.48287],[41.90589,12.48282],[41.90589,12.48277],[41.90589,12.48273],[41.90592,12.48273],[41.90597,12.48272],[41.90598,12.48275]],"steps":[[41.90359,12.48795,"turn","right","",212],[41.90474,12.48594,"fork","slight left","",13],[41.9048,12.48582,"turn","left","",237],[41.90591,12.48355,"turn","right","Piazza della Trinità dei Monti",16],[41.906,12.48339,"turn","slight left","Scalinata della Trinità dei Monti",32],[41.90607,12.48306,"turn","left","Spanish Steps",27],[41.90587,12.48288,"turn","right","",24],[41.90598,12.48275,"arrive","","",0]]},{"d":257,"line":[[41.90598,12.48275],[41.90597,12.48272],[41.90594,12.48264],[41.90593,12.48264],[41.90593,12.48264],[41.90591,12.48264],[41.9059,12.48265],[41.90588,12.48266],[41.90588,12.48265],[41.90588,12.48264],[41.90588,12.48263],[41.90582,12.48251],[41.90577,12.48242],[41.90573,12.4824],[41.90568,12.48221],[41.90538,12.48249],[41.90524,12.48259],[41.90523,12.48253],[41.90493,12.48165],[41.90476,12.48108]],"steps":[[41.90588,12.48266,"turn","right","Spanish Steps",24],[41.90577,12.48242,"turn","left","Piazza di Spagna",21],[41.90568,12.48221,"end of road","left","Piazza di Spagna",58],[41.90524,12.48259,"turn","right","Via Borgognona",137],[41.90476,12.48108,"arrive","right","Via Borgognona",0]]},{"d":566,"line":[[41.90476,12.48108],[41.90467,12.4808],[41.90439,12.47988],[41.90414,12.47911],[41.90381,12.47924],[41.90373,12.47927],[41.90319,12.47949],[41.90304,12.47955],[41.90256,12.47974],[41.90255,12.4797],[41.90255,12.47969],[41.90252,12.4797],[41.9025,12.4797],[41.90246,12.47972],[41.90244,12.47973],[41.90243,12.47973],[41.90242,12.47975],[41.90173,12.48005],[41.90127,12.48023],[41.9012,12.48026],[41.90083,12.48043]],"steps":[[41.90414,12.47911,"end of road","left","Piazza di San Lorenzo in Lucina",48],[41.90373,12.47927,"new name","straight","Via del Corso",135],[41.90252,12.4797,"turn","left","",11],[41.90243,12.47973,"new name","straight","",187],[41.90083,12.48043,"arrive","right","",0]]},{"d":425,"line":[[41.90083,12.48043],[41.90073,12.48047],[41.90034,12.48067],[41.90023,12.48072],[41.90006,12.48079],[41.89976,12.48092],[41.89974,12.48092],[41.89971,12.48093],[41.89938,12.48103],[41.89924,12.48109],[41.89922,12.4811],[41.89894,12.48121],[41.89893,12.48122],[41.89875,12.48129],[41.89875,12.4813],[41.89876,12.48134],[41.89876,12.48138],[41.89877,12.4814],[41.89876,12.4814],[41.89849,12.48151],[41.89832,12.48158],[41.89832,12.4816],[41.89851,12.48258],[41.89852,12.48263],[41.89842,12.48268],[41.89844,12.48275],[41.89845,12.48279],[41.89846,12.48283],[41.89847,12.48286],[41.89848,12.48289],[41.89849,12.48291]],"steps":[[41.89875,12.48129,"turn","left","",9],[41.89877,12.4814,"end of road","right","",52],[41.89832,12.48158,"turn","left","Via dei Santi Apostoli",122],[41.89849,12.48291,"arrive","","Via del Vaccaro",0]]},{"d":666,"line":[[41.89849,12.48291],[41.89848,12.48289],[41.89847,12.48286],[41.89846,12.48283],[41.89845,12.48279],[41.89844,12.48275],[41.89766,12.48308],[41.89763,12.48296],[41.8976,12.48297],[41.8971,12.48323],[41.89702,12.48297],[41.897,12.48292],[41.89699,12.48288],[41.89697,12.48284],[41.8969,12.48263],[41.89681,12.48229],[41.89671,12.48233],[41.89668,12.48234],[41.89661,12.48204],[41.89554,12.48242],[41.89558,12.48267],[41.89553,12.48268],[41.89544,12.48272],[41.89547,12.48287],[41.89541,12.4829],[41.89537,12.48292],[41.89533,12.48275],[41.89532,12.48275],[41.89529,12.48277],[41.89527,12.48278],[41.89523,12.48279],[41.89521,12.4828],[41.89517,12.48282],[41.89515,12.48283],[41.89511,12.48285],[41.89503,12.48288],[41.89508,12.48309],[41.89503,12.48321],[41.89504,12.48328],[41.89506,12.48335],[41.89508,12.48344],[41.89501,12.48346],[41.89494,12.48349],[41.8949,12.48351],[41.89486,12.48335],[41.89484,12.48325],[41.89483,12.48322],[41.89481,12.48313],[41.89478,12.4831],[41.89476,12.48311],[41.89473,12.48312],[41.8947,12.48313],[41.89466,12.48315],[41.89464,12.48308]],"steps":[[41.89844,12.48275,"turn","left","Piazza dei Santi Apostoli",91],[41.89766,12.48308,"turn","right","Vicolo del Piombo",10],[41.89763,12.48296,"turn","left","",63],[41.8971,12.48323,"turn","right","",85],[41.89681,12.48229,"turn","left","",190],[41.89553,12.48268,"turn","right","",11],[41.89544,12.48272,"turn","left","",13],[41.89547,12.48287,"turn","right","",26],[41.89533,12.48275,"turn","left","",35],[41.89503,12.48288,"turn","left","",122],[41.89464,12.48308,"arrive","left","",0]]},{"d":1096,"line":[[41.89464,12.48308],[41.89466,12.48315],[41.8947,12.48313],[41.89473,12.48312],[41.89476,12.48311],[41.89478,12.4831],[41.89481,12.48313],[41.89483,12.48322],[41.89484,12.48325],[41.89486,12.48335],[41.8949,12.48351],[41.89494,12.48349],[41.89501,12.48346],[41.89508,12.48344],[41.89506,12.48335],[41.89504,12.48328],[41.89503,12.48321],[41.89508,12.48309],[41.89503,12.48288],[41.89511,12.48285],[41.89515,12.48283],[41.89517,12.48282],[41.89521,12.4828],[41.89523,12.48279],[41.89527,12.48278],[41.89529,12.48277],[41.89532,12.48275],[41.89533,12.48275],[41.89529,12.4826],[41.89534,12.48258],[41.8954,12.48256],[41.89537,12.48246],[41.89536,12.48245],[41.89535,12.48244],[41.89534,12.48243],[41.89532,12.48244],[41.8953,12.48244],[41.89529,12.4824],[41.89527,12.48236],[41.89524,12.48231],[41.89521,12.48227],[41.89518,12.48224],[41.89515,12.48222],[41.89516,12.4822],[41.89521,12.48211],[41.89525,12.48203],[41.89526,12.482],[41.89528,12.48199],[41.89534,12.48196],[41.89541,12.48191],[41.89542,12.48191],[41.89541,12.48188],[41.8954,12.48182],[41.89537,12.48166],[41.89536,12.48158],[41.89536,12.48156],[41.89536,12.48154],[41.89536,12.48153],[41.89536,12.48149],[41.89534,12.48143],[41.89534,12.48142],[41.89534,12.48143],[41.89533,12.48142],[41.89533,12.48142],[41.8953,12.48128],[41.89519,12.48073],[41.89519,12.48072],[41.89519,12.48071],[41.89519,12.4807],[41.89518,12.48067],[41.89518,12.48063],[41.89517,12.48062],[41.89516,12.48061],[41.89506,12.4801],[41.89505,12.48006],[41.89505,12.48005],[41.89506,12.48005],[41.89512,12.47996],[41.89512,12.47995],[41.8951,12.47993],[41.89509,12.47992],[41.89508,12.4799],[41.89509,12.47989],[41.8951,12.47989],[41.89511,12.47987],[41.89551,12.47931],[41.89562,12.47915],[41.89567,12.47909],[41.8958,12.47891],[41.89585,12.47886],[41.89586,12.47885],[41.89587,12.47884],[41.89588,12.47883],[41.89589,12.47883],[41.89598,12.47881],[41.89607,12.4788],[41.89608,12.4788],[41.89608,12.4788],[41.89608,12.47883],[41.8966,12.47875],[41.89701,12.47867],[41.89709,12.47866],[41.89728,12.47865],[41.89751,12.47866],[41.89752,12.47864],[41.89752,12.47862],[41.89753,12.47859],[41.89755,12.47856],[41.89757,12.47851],[41.89758,12.47848],[41.89761,12.47845],[41.89764,12.47842],[41.89766,12.47839],[41.89767,12.47837],[41.89769,12.47835],[41.89769,12.47833],[41.8977,12.4783],[41.89771,12.47827],[41.89772,12.47824],[41.89773,12.47821],[41.89773,12.47816],[41.89774,12.47813],[41.89775,12.47809],[41.89775,12.47805],[41.89776,12.47801],[41.89776,12.47792],[41.89777,12.47778],[41.8978,12.47778],[41.89783,12.47777],[41.89798,12.47777],[41.89799,12.47777],[41.89811,12.47776],[41.89818,12.47776],[41.89818,12.47758],[41.89819,12.4774],[41.89819,12.47738],[41.89819,12.47733],[41.89823,12.47732],[41.89888,12.47723],[41.89901,12.4772],[41.89903,12.47719],[41.89915,12.47704],[41.89915,12.47692],[41.89914,12.47678],[41.89901,12.4768],[41.899,12.4768],[41.89881,12.47681]],"steps":[[41.89466,12.48315,"turn","left","",122],[41.89503,12.48288,"turn","right","",35],[41.89533,12.48275,"end of road","left","",25],[41.8954,12.48256,"turn","left","",43],[41.89515,12.48222,"turn","right","",41],[41.89542,12.48191,"end of road","left","",178],[41.89508,12.4799,"turn","right","",148],[41.89608,12.4788,"new name","straight","Via del Gesù",163],[41.89751,12.47866,"end of road","left","Via di Santa Caterina da Siena",82],[41.89777,12.47778,"turn","right","Piazza della Minerva",25],[41.89799,12.47777,"fork","slight right","Piazza della Minerva",57],[41.89819,12.47733,"turn","right","Via della Minerva",94],[41.89903,12.47719,"fork","slight left","Piazza della Rotonda",19],[41.89915,12.47704,"continue","left","Piazza della Rotonda",21],[41.89914,12.47678,"continue","left","Piazza della Rotonda",36],[41.89881,12.47681,"arrive","straight","Piazza della Rotonda",0]]},{"d":420,"line":[[41.89881,12.47681],[41.899,12.4768],[41.89901,12.4768],[41.89914,12.47678],[41.89913,12.47663],[41.89902,12.47652],[41.89901,12.47638],[41.89904,12.47638],[41.89903,12.47628],[41.89903,12.47624],[41.89903,12.4762],[41.89903,12.47616],[41.89902,12.47608],[41.89902,12.47594],[41.89902,12.4758],[41.89902,12.47575],[41.899,12.47575],[41.89901,12.47532],[41.89901,12.47525],[41.89901,12.47516],[41.89934,12.47505],[41.89937,12.47504],[41.89937,12.47496],[41.89937,12.47484],[41.89939,12.47484],[41.89939,12.47406],[41.89939,12.47405],[41.89939,12.47401],[41.89939,12.47399],[41.89939,12.47386],[41.89939,12.47379],[41.89938,12.47378],[41.89935,12.47378],[41.89914,12.4738],[41.89914,12.47379],[41.89912,12.4734],[41.89912,12.47331],[41.89911,12.47325],[41.89916,12.47308]],"steps":[[41.89914,12.47678,"end of road","left","Piazza della Rotonda",12],[41.89913,12.47663,"continue","left","Piazza della Rotonda",16],[41.89902,12.47652,"turn","right","Salita de' Crescenzi",12],[41.89901,12.47638,"turn","slight right","",57],[41.899,12.47575,"turn","straight","Salita de' Crescenzi",49],[41.89901,12.47516,"end of road","right","Via della Dogana Vecchia",42],[41.89937,12.47504,"turn","left","Via del Salvatore",107],[41.89938,12.47378,"end of road","left","",27],[41.89914,12.4738,"turn","right","Piazza Navona",61],[41.89916,12.47308,"arrive","","Piazza Navona",0]]},{"d":1003,"line":[[41.89916,12.47308],[41.89911,12.47325],[41.89912,12.47331],[41.89912,12.4734],[41.89914,12.47379],[41.89914,12.4738],[41.89935,12.47378],[41.89938,12.47378],[41.89939,12.47379],[41.89939,12.47386],[41.89939,12.47399],[41.89939,12.47401],[41.89939,12.47405],[41.89939,12.47406],[41.89939,12.47484],[41.89937,12.47484],[41.89937,12.47496],[41.89937,12.47504],[41.89934,12.47505],[41.89901,12.47516],[41.89901,12.47525],[41.89901,12.47532],[41.899,12.47575],[41.89902,12.47575],[41.89902,12.4758],[41.89902,12.47594],[41.89902,12.47608],[41.89903,12.47616],[41.89903,12.4762],[41.89903,12.47624],[41.89903,12.47628],[41.89904,12.47638],[41.89901,12.47638],[41.89902,12.47652],[41.89913,12.47663],[41.89914,12.47678],[41.89915,12.47692],[41.89915,12.47704],[41.8993,12.47715],[41.89936,12.47729],[41.89946,12.47799],[41.89953,12.47836],[41.89954,12.4784],[41.89957,12.47845],[41.89964,12.47859],[41.89968,12.47875],[41.89973,12.47872],[41.89979,12.4788],[41.89988,12.47898],[41.89997,12.47919],[41.89998,12.4796],[41.89996,12.47979],[41.89996,12.47982],[41.9,12.48021],[41.90001,12.48048],[41.90002,12.48055],[41.90006,12.48075],[41.90006,12.48079],[41.90007,12.48085],[41.90008,12.48092],[41.90013,12.4809],[41.90016,12.48103],[41.90033,12.48182],[41.90043,12.48231],[41.90048,12.48245],[41.90051,12.48248],[41.90057,12.48272],[41.90065,12.48294],[41.90071,12.4831],[41.90072,12.48313],[41.90076,12.48311],[41.90081,12.48314],[41.90082,12.48315],[41.90081,12.48317],[41.90081,12.4832],[41.9008,12.48322],[41.90084,12.48336],[41.90086,12.48335],[41.90085,12.48332]],"steps":[[41.89914,12.4738,"end of road","left","",27],[41.89938,12.47378,"turn","right","Via del Salvatore",107],[41.89937,12.47504,"turn","right","Via della Dogana Vecchia",42],[41.89901,12.47516,"turn","left","Salita de' Crescenzi",49],[41.899,12.47575,"turn","straight","",57],[41.89901,12.47638,"turn","slight left","Salita de' Crescenzi",12],[41.89902,12.47652,"turn","left","Piazza della Rotonda",16],[41.89913,12.47663,"continue","right","Piazza della Rotonda",33],[41.89915,12.47704,"end of road","left","Piazza della Rotonda",32],[41.89936,12.47729,"turn","right","Via dei Pastini",134],[41.89973,12.47872,"fork","slight right","Piazza di Pietra",192],[41.90013,12.4809,"turn","right","Via delle Muratte",198],[41.90082,12.48315,"turn","right","Piazza di Trevi",19],[41.90085,12.48332,"arrive","right","Piazza di Trevi",0]]},{"d":611,"line":[[41.90085,12.48332],[41.90083,12.48323],[41.90083,12.4832],[41.90084,12.48318],[41.90084,12.48316],[41.90085,12.48315],[41.90087,12.48312],[41.90088,12.48311],[41.90094,12.48308],[41.90095,12.48305],[41.90095,12.48304],[41.90093,12.48301],[41.90095,12.48299],[41.90097,12.48297],[41.90095,12.48297],[41.90093,12.4827],[41.90093,12.48262],[41.90097,12.48261],[41.90096,12.48248],[41.90094,12.48234],[41.90089,12.48209],[41.90082,12.48161],[41.90085,12.4816],[41.90084,12.4815],[41.90084,12.48149],[41.90088,12.48134],[41.901,12.48085],[41.90105,12.48083],[41.90103,12.48076],[41.90099,12.48057],[41.90098,12.48054],[41.90124,12.48043],[41.90124,12.48042],[41.90122,12.48035],[41.9012,12.48026],[41.90127,12.48023],[41.90173,12.48005],[41.90242,12.47975],[41.90243,12.47973],[41.90244,12.47973],[41.90246,12.47972],[41.9025,12.4797],[41.90252,12.4797],[41.90255,12.47969],[41.90255,12.4797],[41.90256,12.47974],[41.90304,12.47955],[41.90319,12.47949],[41.90373,12.47927],[41.90375,12.47938]],"steps":[[41.90097,12.48297,"turn","left","Piazza dei Crociferi",36],[41.90097,12.48261,"turn","left","Via dei Crociferi",85],[41.90085,12.4816,"turn","left","",9],[41.90084,12.48149,"turn","slight right","Galleria Alberto Sordi",62],[41.90105,12.48083,"continue","left","Galleria Alberto Sordi",25],[41.90098,12.48054,"turn","right","",30],[41.90124,12.48043,"turn","left","Piazza di Montecitorio",15],[41.9012,12.48026,"turn","right","",155],[41.90256,12.47974,"turn","left","Via del Corso",135],[41.90373,12.47927,"turn","right","Via Frattina",9],[41.90375,12.47938,"arrive","right","Via Frattina",0]]},{"d":333,"line":[[41.90375,12.47938],[41.90373,12.47927],[41.90381,12.47924],[41.90414,12.47911],[41.90452,12.47894],[41.90456,12.47892],[41.90467,12.47887],[41.90475,12.47884],[41.90475,12.47881],[41.90474,12.47879],[41.90504,12.47868],[41.90505,12.47867],[41.90507,12.47867],[41.9051,12.47865],[41.90542,12.47851],[41.90571,12.47839],[41.90584,12.47834],[41.90599,12.47827],[41.90618,12.47819],[41.90624,12.47816],[41.90637,12.47811],[41.90642,12.47809],[41.90642,12.47805],[41.90641,12.47803],[41.90641,12.47802]],"steps":[[41.90373,12.47927,"turn","right","Via del Corso",119],[41.90474,12.47879,"turn","right","",113],[41.90571,12.47839,"fork","slight left","",86],[41.90641,12.47802,"arrive","","",0]]},{"d":1061,"line":[[41.90641,12.47802],[41.90641,12.47803],[41.90642,12.47805],[41.90642,12.47809],[41.90637,12.47811],[41.90624,12.47816],[41.90618,12.47819],[41.90599,12.47827],[41.906,12.47829],[41.906,12.47832],[41.90591,12.47837],[41.90592,12.47841],[41.90609,12.47917],[41.90625,12.47992],[41.90641,12.48063],[41.90653,12.48113],[41.90653,12.48115],[41.90654,12.48121],[41.90651,12.48124],[41.90606,12.48175],[41.90588,12.48198],[41.90576,12.48212],[41.90575,12.48213],[41.90573,12.48215],[41.90568,12.48221],[41.90538,12.48249],[41.90524,12.48259],[41.90507,12.4827],[41.90485,12.48285],[41.90491,12.4831],[41.90489,12.48313],[41.90471,12.48338],[41.9047,12.48339],[41.90469,12.4834],[41.90467,12.48337],[41.90467,12.48337],[41.90388,12.48433],[41.90387,12.48433],[41.90384,12.48433],[41.90381,12.48435],[41.9038,12.48435],[41.9038,12.4844],[41.9038,12.48441],[41.90362,12.48461],[41.903,12.48533],[41.90293,12.48542],[41.90291,12.48544],[41.90289,12.48548],[41.90287,12.48546],[41.90286,12.48546],[41.90284,12.48547],[41.9028,12.48549],[41.90278,12.4855],[41.90278,12.48551],[41.90276,12.48551],[41.90275,12.4855],[41.90273,12.48549],[41.90271,12.48549],[41.9027,12.48548],[41.90262,12.48549],[41.90261,12.48552],[41.9026,12.48558],[41.90257,12.48557],[41.90252,12.48561],[41.90252,12.48561],[41.90224,12.48576],[41.90212,12.48587],[41.90187,12.48552],[41.90179,12.48541],[41.90158,12.48518]],"steps":[[41.90642,12.47805,"turn","sharp right","",53],[41.906,12.47832,"end of road","right","Via del Corso",11],[41.90591,12.47837,"turn","left","Via della Croce",246],[41.90654,12.48121,"end of road","right","Piazza di Spagna",234],[41.90485,12.48285,"continue","left","Piazza di Spagna",21],[41.90491,12.4831,"turn","right","Via dei Due Macelli",36],[41.90467,12.48337,"turn","left","",119],[41.90388,12.48433,"turn","slight right","",9],[41.9038,12.48441,"turn","right","",148],[41.90278,12.48551,"turn","slight right","",18],[41.90257,12.48557,"turn","left","Vicolo del Gallinaccio",57],[41.90212,12.48587,"end of road","right","Via in Arcione",82],[41.90158,12.48518,"arrive","right","Via in Arcione",0]]},{"d":562,"line":[[41.90158,12.48518],[41.90154,12.48514],[41.90135,12.48483],[41.90126,12.48466],[41.90093,12.48486],[41.90081,12.48491],[41.90075,12.48492],[41.90068,12.48493],[41.90059,12.48494],[41.90058,12.48495],[41.90047,12.48498],[41.90032,12.48501],[41.90017,12.48502],[41.89995,12.48503],[41.89994,12.48506],[41.8999,12.48545],[41.89987,12.48544],[41.89984,12.48544],[41.89982,12.4856],[41.89977,12.48559],[41.89974,12.4857],[41.89971,12.48577],[41.89968,12.48581],[41.89964,12.48583],[41.89961,12.48583],[41.89951,12.48582],[41.89934,12.48582],[41.89908,12.4858],[41.89895,12.4858],[41.89886,12.48592],[41.89884,12.48625],[41.89883,12.48645],[41.89878,12.48652],[41.89878,12.48654],[41.89878,12.48678],[41.89879,12.48686],[41.89878,12.48688],[41.89885,12.48688],[41.89915,12.48705],[41.89931,12.48718],[41.89935,12.48708],[41.89937,12.48703],[41.89938,12.48702],[41.89941,12.48707],[41.89948,12.48716]],"steps":[[41.90126,12.48466,"turn","left","Vicolo Scanderbeg",150],[41.89995,12.48503,"turn","left","",35],[41.89984,12.48544,"end of road","left","",188],[41.89878,12.48652,"turn","slight left","",30],[41.89878,12.48688,"end of road","left","",64],[41.89931,12.48718,"turn","left","",31],[41.89948,12.48716,"arrive","left","",0]]}];
+const ARRIVE_M = 30, ON_ROUTE_M = 45;
+const M_LAT = 110540, M_LNG = 111320 * Math.cos(41.9 * Math.PI / 180);
+const toXY = (p, o) => [(p[1] - o[1]) * M_LNG, (p[0] - o[0]) * M_LAT];
+// Precompute cumulative distance along each line and where each step falls on it.
+for (const r of ROUTES) {
+  r.cum = [0];
+  for (let j = 1; j < r.line.length; j++) { const [x, y] = toXY(r.line[j], r.line[j - 1]); r.cum.push(r.cum[j - 1] + Math.hypot(x, y)); }
+  r.total = r.cum[r.cum.length - 1];
+  r.stepAt = r.steps.map(s => project(r, [s[0], s[1]]).along);
+}
+function project(r, p) {
+  let best = { d: Infinity, along: 0 };
+  for (let j = 0; j < r.line.length - 1; j++) {
+    const a = toXY(r.line[j], p), b = toXY(r.line[j + 1], p);
+    const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+    const u = len2 ? Math.max(0, Math.min(1, -(a[0] * dx + a[1] * dy) / len2)) : 0;
+    const d = Math.hypot(a[0] + u * dx, a[1] + u * dy);
+    if (d < best.d) best = { d, along: r.cum[j] + u * (r.cum[j + 1] - r.cum[j]) };
+  }
+  return best;
+}
+const TURN = { 'left': 'gira a la izquierda', 'right': 'gira a la derecha', 'slight left': 'mantente a la izquierda', 'slight right': 'mantente a la derecha', 'sharp left': 'gira fuerte a la izquierda', 'sharp right': 'gira fuerte a la derecha', 'straight': 'sigue derecho', 'uturn': 'da la vuelta' };
+function instruction(s, stopName) {
+  const [, , type, mod, street] = s;
+  if (type === 'arrive') return 'Llegas a ' + stopName;
+  let txt = TURN[mod] || 'sigue derecho';
+  if (type === 'end of road' && TURN[mod]) txt = 'al final, ' + txt;
+  if (type === 'fork' && TURN[mod]) txt = 'en el cruce, ' + txt;
+  if (street) txt += ' por ' + street;
+  return txt.charAt(0).toUpperCase() + txt.slice(1);
+}
+function drawMap(r, here, head, nextStep) {
+  const S = 0.75, cx = 120, cy = 150;
+  const px = p => { const [x, y] = toXY(p, here); return [(cx + x * S).toFixed(1), (cy - y * S).toFixed(1)]; };
+  const path = r.line.map((p, j) => (j ? 'L' : 'M') + px(p).join(' ')).join('');
+  const end = px(r.line[r.line.length - 1]);
+  const turn = nextStep ? px([nextStep[0], nextStep[1]]) : null;
+  const rot = head === null ? '' : ' transform="rotate(' + (-head).toFixed(0) + ' ' + cx + ' ' + cy + ')"';
+  const me = head === null
+    ? '<circle cx="' + cx + '" cy="' + cy + '" r="9" fill="#fff"/>'
+    : '<path d="M' + cx + ' ' + (cy - 14) + ' L' + (cx + 10) + ' ' + (cy + 10) + ' L' + cx + ' ' + (cy + 4) + ' L' + (cx - 10) + ' ' + (cy + 10) + ' Z" fill="#fff"/>';
+  $('map').innerHTML = '<g' + rot + '><path d="' + path + '" fill="none" stroke="#7ee0a4" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>'
+    + (turn ? '<circle cx="' + turn[0] + '" cy="' + turn[1] + '" r="7" fill="#000" stroke="#fff" stroke-width="3"/>' : '')
+    + '<circle cx="' + end[0] + '" cy="' + end[1] + '" r="11" fill="#ffd166"/></g>' + me
+    + (head === null ? '<text x="12" y="26" fill="#b9c2c9" font-size="18">N ↑</text>' : '');
+}
 const DIRS = ['el norte', 'el noreste', 'el este', 'el sureste', 'el sur', 'el suroeste', 'el oeste', 'el noroeste'];
 const $ = id => document.getElementById(id);
 const KEY = 'roma-gafas-mie9';
@@ -94,7 +149,7 @@ try {
 } catch (e) {}
 
 // ---- navigation ----
-let navOn = false, watchId = null, pos = null, compass = null, course = null, paint = 0;
+let navOn = false, watchId = null, pollId = null, waitId = null, pos = null, compass = null, course = null, paint = 0;
 const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
 function distance(a, b) {
   const R = 6371000, dLat = rad(b[0] - a[0]), dLng = rad(b[1] - a[1]);
@@ -117,18 +172,31 @@ function renderNav() {
   const arrived = d <= ARRIVE_M;
   $('card').classList.toggle('arrived', arrived);
   if (arrived) {
+    $('card').classList.remove('routed');
     $('dist').textContent = '¡Llegaste!';
     $('dir').textContent = i < STOPS.length - 1 ? 'Desliza ▶ para la siguiente parada.' : 'Fin del recorrido.';
     $('note').textContent = '';
     $('arrow').style.transform = 'rotate(0deg) scale(.6)';
     return;
   }
+  const head = compass !== null ? compass : course;
+  const r = ROUTES[i], on = r ? project(r, here) : null;
+  $('card').classList.toggle('routed', !!(on && on.d <= ON_ROUTE_M));
+  if (on && on.d <= ON_ROUTE_M) {
+    let k = r.stepAt.findIndex(a => a > on.along + 3);
+    if (k < 0) k = r.steps.length - 1;
+    const toTurn = Math.max(0, r.stepAt[k] - on.along), left = Math.max(0, r.total - on.along);
+    $('dist').textContent = toTurn < 15 ? 'Ahora' : fmtDist(toTurn);
+    $('dir').textContent = instruction(r.steps[k], STOPS[i][1]);
+    $('note').textContent = 'Faltan ' + fmtDist(left) + ' · ~' + Math.max(1, Math.round(left / 80)) + ' min';
+    drawMap(r, here, head, r.steps[k]);
+    return;
+  }
   $('dist').textContent = fmtDist(d);
   $('dir').textContent = 'Hacia ' + DIRS[Math.round(b / 45) % 8] + ' · ~' + Math.max(1, Math.round(d / 80)) + ' min';
-  const head = compass !== null ? compass : course;
   if (head !== null) {
     $('arrow').style.transform = 'rotate(' + Math.round(b - head) + 'deg)';
-    $('note').textContent = pos.accuracy > 40 ? 'Ubicación aproximada (±' + Math.round(pos.accuracy) + ' m)' : 'En línea recta: por las calles es un poco más.';
+    $('note').textContent = r ? 'Fuera de la ruta: la flecha va directo a la parada.' : pos.accuracy > 40 ? 'Ubicación aproximada (±' + Math.round(pos.accuracy) + ' m)' : 'En línea recta: por las calles es un poco más.';
   } else {
     $('arrow').style.transform = 'rotate(' + Math.round(b) + 'deg)';
     $('note').textContent = 'Sin brújula: la flecha va con el norte arriba.';
@@ -150,23 +218,36 @@ function onPos(p) {
   if (typeof p.coords.heading === 'number' && !isNaN(p.coords.heading) && (p.coords.speed || 0) > 0.6) course = p.coords.heading;
   paint = 0; schedule();
 }
+const NO_FIX_HELP = 'Toca con el dedo medio → Permisos → Ubicación. En el teléfono, la app Meta AI necesita la ubicación en "Siempre" y "Precisa".';
 function onPosErr(err) {
+  if (pos) return;
   if (err.code === 1) {
     $('dist').textContent = 'Sin permiso';
-    $('dir').textContent = 'Toca con el dedo del medio → Permisos, y activa la ubicación.';
-    $('note').textContent = '';
-  } else if (!pos) {
-    $('dir').textContent = 'Buscando señal de ubicación…';
+    $('dir').textContent = 'La app no tiene permiso de ubicación.';
+    $('note').textContent = NO_FIX_HELP;
+  } else if (err.code === 2) {
+    $('dist').textContent = 'Sin señal';
+    $('dir').textContent = 'El teléfono no está dando la ubicación.';
+    $('note').textContent = 'Revisa que esté conectado a las gafas y con la ubicación activa.';
   }
 }
+// On the glasses, watchPosition ignores timeout, so a stuck watch never reports
+// an error. Poll one-shot positions (sourced from the phone) alongside it, and
+// explain what to check if nothing arrives.
+function poll() { navigator.geolocation.getCurrentPosition(onPos, onPosErr, { timeout: 10000 }); }
 function startSensors() {
   if (!('geolocation' in navigator)) { onPosErr({ code: 2 }); return; }
-  if (watchId === null) watchId = navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+  if (watchId === null) watchId = navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true });
+  if (pollId === null) { poll(); pollId = setInterval(poll, 4000); }
+  clearTimeout(waitId);
+  waitId = setTimeout(() => { if (navOn && !pos) { $('dist').textContent = '…'; $('dir').textContent = 'Todavía sin ubicación.'; $('note').textContent = NO_FIX_HELP; } }, 8000);
   addEventListener('deviceorientationabsolute', onOrient);
   addEventListener('deviceorientation', onOrient);
 }
 function stopSensors() {
   if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  if (pollId !== null) { clearInterval(pollId); pollId = null; }
+  clearTimeout(waitId);
   removeEventListener('deviceorientationabsolute', onOrient);
   removeEventListener('deviceorientation', onOrient);
 }
@@ -194,7 +275,7 @@ function show() {
   $('next').disabled = i === STOPS.length - 1;
   $('go').textContent = navOn ? 'Parar' : 'Navegar';
   $('card').classList.toggle('navigating', navOn);
-  $('card').classList.remove('arrived');
+  $('card').classList.remove('arrived', 'routed');
   $('hint').textContent = navOn ? 'Pellizca para parar · desliza ◀ ▶ para cambiar de parada' : 'Desliza ◀ ▶ para cambiar de parada · pellizca para navegar';
   try { localStorage.setItem(KEY, String(i)); history.replaceState(null, '', '#' + (i + 1)); } catch (e) {}
   paint = 0; renderNav();

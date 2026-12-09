@@ -5,7 +5,7 @@ Web Apps for Meta Ray-Ban Display glasses (developer preview), served with GitHu
 - `index.html`: hub listing every app.
 - `roma/telefono.html`: phone page (not for the glasses). Per stop, a share-sheet button with the place's Google Maps short link (maps.app.goo.gl), the same thing Google Maps shares; pick Meta AI and navigation starts on the glasses. A `meta-ai://promptresponse?prompttext=…&enableautosend=true` deep link (seen in Instagram's Android code) only types the request into the Meta AI chat, so it was dropped.
 - `roma/prueba.html`: glasses test of which link types, if any, hand off to Meta's navigation. On 9 Dec, options 1–6 (Google Maps, geo:, google.navigation:, Apple Maps) did nothing on the glasses.
-- `roma/`: Rome walking route for Wed 9 Dec 2026, one stop per screen. Pinch starts in-app navigation: an arrow and the straight-line distance to the stop, from the phone's location (`navigator.geolocation`) and the glasses' compass (`deviceorientationabsolute`). Left/right swipes change the stop.
+- `roma/`: Rome walking route for Wed 9 Dec 2026, one stop per screen. Pinch starts navigation: on the walking route to the stop it shows a heading-up mini map and the next turn ("En 70 m, gira a la izquierda por …"); off the route it falls back to a straight arrow. Routes are precomputed from OpenStreetMap (routing.openstreetmap.de, foot profile) between public points, so the wearer's position is never sent anywhere. Location polls `getCurrentPosition` every 4 s next to `watchPosition`, because on the glasses a watch ignores `timeout` and never reports a stuck fix.
 
 ## Design rules
 
