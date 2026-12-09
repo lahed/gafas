@@ -19,6 +19,8 @@ body{display:grid;place-items:center}
 #root{width:600px;height:600px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:26px 30px 22px;gap:12px}
 .top{display:flex;justify-content:space-between;align-items:baseline;color:var(--dim);font-size:24px}
 .top b{color:var(--acc);font-size:44px;font-variant-numeric:tabular-nums}
+#maps{color:var(--dim);font-size:20px;text-decoration:none;border:2px solid #444;border-radius:12px;padding:6px 12px}
+#maps:focus,#maps:focus-visible{outline:3px solid var(--acc);outline-offset:2px;color:var(--acc)}
 .card{display:grid;align-content:start;gap:12px;min-height:0;overflow:hidden}
 h1{font-size:40px;line-height:1.1}
 .what{font-size:26px}
@@ -43,7 +45,7 @@ button:disabled{opacity:.3}
 </head>
 <body>
 <main id="root">
-  <div class="top"><b id="time"></b><span id="count"></span></div>
+  <div class="top"><b id="time"></b><a id="maps" href="prueba.html">Probar mapas ▲</a><span id="count"></span></div>
   <section class="card" id="card" aria-live="polite">
     <h1 id="name"></h1>
     <p class="what" id="what"></p>

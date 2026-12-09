@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="mrbd-web-app-capable" content="yes">
+<meta name="description" content="Prueba: qué tipo de link de mapa abre la navegación desde las gafas.">
+<title>Probar mapas</title>
+<style>
+/* Experiment: which kind of maps link, if any, the Display glasses hand off
+   to Meta's own navigation. Each option targets the stop currently open in
+   the Rome route (shared through localStorage on the same origin). */
+:root{--bg:#000;--ink:#fff;--dim:#b9c2c9;--acc:#ffd166;--go:#7ee0a4}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font:24px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+body{display:grid;place-items:center}
+#root{width:600px;height:600px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;padding:22px 28px;gap:10px}
+h1{font-size:30px}
+h1 span{color:var(--acc)}
+.sub{color:var(--dim);font-size:20px}
+ol{list-style:none;padding:0;display:grid;gap:8px;align-content:start;overflow:auto}
+a{display:block;color:var(--ink);text-decoration:none;background:#1a1a1a;border:2px solid #444;border-radius:12px;padding:9px 16px;font-size:24px}
+a small{color:var(--dim);font-size:18px;margin-left:6px}
+a:focus,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px;color:var(--acc)}
+#status{color:var(--go);font-size:20px;min-height:26px}
+</style>
+</head>
+<body>
+<main id="root">
+  <h1>Navegar a <span id="dest"></span></h1>
+  <p class="sub">Pellizca una opción. Si no pasa nada, vuelve con Atrás y prueba la siguiente. Cuéntale a Jarvis cuál número funcionó.</p>
+  <ol id="opts"></ol>
+  <p id="status" aria-live="polite"></p>
+</main>
+<script>
+{
+const STOPS = [
+  ['Piazza di Spagna', 41.9060, 12.4828], ['Via Condotti', 41.9049, 12.4810], ['Galleria Alberto Sordi', 41.9008, 12.4803],
+  ['Ristorante Abruzzi', 41.8990, 12.4838], ['Piazza Venezia', 41.8946, 12.4831], ['Pantheon', 41.8986, 12.4769],
+  ['Piazza Navona', 41.8992, 12.4731], ['Fontana di Trevi', 41.9009, 12.4833], ['Polo Ralph Lauren', 41.9041, 12.4799],
+  ['Pandora', 41.9065, 12.4795], ['San Crispino', 41.9017, 12.4850], ['Piazza del Quirinale', 41.8996, 12.4870]
+];
+let k = 0;
+try { const s = parseInt(localStorage.getItem('roma-gafas-mie9'), 10); if (s >= 0 && s < STOPS.length) k = s; } catch (e) {}
+const [name, lat, lng] = STOPS[k];
+const ll = lat + ',' + lng, q = encodeURIComponent(name + ', Roma');
+const OPTIONS = [
+  ['Google Maps, caminando', 'misma ventana', 'https://www.google.com/maps/dir/?api=1&destination=' + ll + '&travelmode=walking', ''],
+  ['Google Maps, caminando', 'ventana nueva', 'https://www.google.com/maps/dir/?api=1&destination=' + ll + '&travelmode=walking', '_blank'],
+  ['Google Maps, el lugar', 'por nombre', 'https://maps.google.com/?q=' + q, ''],
+  ['geo:', 'link de mapa estándar', 'geo:' + ll + '?q=' + ll + '(' + encodeURIComponent(name) + ')', ''],
+  ['google.navigation:', 'navegación de Android', 'google.navigation:q=' + ll + '&mode=w', ''],
+  ['Apple Maps, caminando', '', 'https://maps.apple.com/?daddr=' + ll + '&dirflg=w', '']
+];
+document.getElementById('dest').textContent = name;
+const ol = document.getElementById('opts');
+OPTIONS.forEach(([label, note, href, target], n) => {
+  const li = document.createElement('li'), a = document.createElement('a');
+  a.href = href;
+  if (target) { a.target = target; a.rel = 'noopener'; }
+  a.textContent = (n + 1) + '. ' + label;
+  if (note) { const s = document.createElement('small'); s.textContent = note; a.appendChild(s); }
+  a.addEventListener('click', () => {
+    const st = document.getElementById('status');
+    st.textContent = 'Probando el ' + (n + 1) + '…';
+    setTimeout(() => { if (!document.hidden) st.textContent = 'Con el ' + (n + 1) + ' no pasó nada: prueba el ' + Math.min(n + 2, OPTIONS.length) + '.'; }, 2500);
+  });
+  li.appendChild(a); ol.appendChild(li);
+});
+ol.querySelector('a').focus();
+}
+</script>
+</body>
+</html>
