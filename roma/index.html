@@ -2,88 +2,222 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="mrbd-web-app-capable" content="yes">
+<meta name="description" content="Recorrido a pie por Roma: una parada por pantalla, con flecha y distancia a la siguiente.">
 <title>Roma, miércoles</title>
 <style>
-/* Web App for a 600x600 see-through display: black reads as transparent,
-   so text is bright on black, big, one stop per screen. Arrow keys, the
-   on-screen buttons and swipes all move between stops. */
+/* Web App for Meta Ray-Ban Display (custom UI, fixed 600x600 canvas).
+   The display is additive: black is transparent, so bright text on black.
+   Swipe left/right (arrow keys) changes stop; pinch (Enter) starts or stops
+   the in-app navigation: an arrow and the distance to the stop, from the
+   phone's location and the glasses' compass. */
 :root{--bg:#000;--ink:#fff;--dim:#b9c2c9;--acc:#ffd166;--go:#7ee0a4}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;background:var(--bg);color:var(--ink);font:26px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
-main{height:100%;display:grid;grid-template-rows:auto 1fr auto;padding:28px 32px 22px;gap:14px}
+body{display:grid;place-items:center}
+#root{width:600px;height:600px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:26px 30px 22px;gap:12px}
 .top{display:flex;justify-content:space-between;align-items:baseline;color:var(--dim);font-size:24px}
 .top b{color:var(--acc);font-size:44px;font-variant-numeric:tabular-nums}
-.card{display:grid;align-content:start;gap:14px}
+.card{display:grid;align-content:start;gap:12px;min-height:0;overflow:hidden}
 h1{font-size:40px;line-height:1.1}
-.what{font-size:26px;color:var(--ink)}
-.say{font-size:22px;color:var(--go);border-left:4px solid var(--go);padding-left:12px}
-.nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}
-button{font:inherit;font-size:26px;color:var(--ink);background:#1a1a1a;border:2px solid #444;border-radius:14px;min-height:64px;padding:0 18px}
-button:focus-visible,button:focus{outline:none;border-color:var(--acc);color:var(--acc)}
+.what{font-size:26px}
+.nav{display:none;grid-template-columns:150px 1fr;align-items:center;gap:20px}
+.navigating .what{display:none}
+.navigating .nav{display:grid}
+#arrow{width:150px;height:150px;transition:transform .3s linear}
+#arrow path{fill:var(--go)}
+.dist{font-size:56px;font-weight:700;color:var(--go);font-variant-numeric:tabular-nums;line-height:1}
+.dir{font-size:24px;color:var(--ink);margin-top:8px}
+.note{font-size:20px;color:var(--dim);margin-top:6px}
+.arrived .dist{color:var(--acc)}
+.arrived #arrow path{fill:var(--acc)}
+.bar{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+button{font:inherit;font-size:26px;color:var(--ink);background:#1a1a1a;border:2px solid #444;border-radius:14px;min-height:64px;padding:0 20px}
+#go{color:var(--go);border-color:var(--go)}
+.navigating ~ .bar #go{color:var(--acc);border-color:var(--acc)}
+button:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
 button:disabled{opacity:.3}
-.dots{color:var(--dim);font-size:22px;font-variant-numeric:tabular-nums;text-align:center}
+.hint{grid-column:1/-1;text-align:center;color:var(--dim);font-size:20px}
 </style>
 </head>
 <body>
-<main>
+<main id="root">
   <div class="top"><b id="time"></b><span id="count"></span></div>
-  <section class="card" aria-live="polite">
+  <section class="card" id="card" aria-live="polite">
     <h1 id="name"></h1>
     <p class="what" id="what"></p>
-    <p class="say" id="say"></p>
+    <div class="nav">
+      <svg id="arrow" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4 L88 88 L50 68 L12 88 Z"/></svg>
+      <div>
+        <div class="dist" id="dist">…</div>
+        <div class="dir" id="dir">Buscando tu ubicación…</div>
+        <div class="note" id="note"></div>
+      </div>
+    </div>
   </section>
-  <div class="nav">
-    <button id="prev" type="button">◀ Antes</button>
-    <span class="dots" id="dots"></span>
-    <button id="next" type="button">Sigue ▶</button>
+  <div class="bar">
+    <button id="prev" type="button" aria-label="Parada anterior">◀</button>
+    <button id="go" type="button">Navegar</button>
+    <button id="next" type="button" aria-label="Parada siguiente">▶</button>
+    <p class="hint" id="hint"></p>
   </div>
 </main>
 <script>
 {
+// [time, name, what to see, [lat, lng]]
 const STOPS = [
-  ['11:45', 'Piazza di Spagna', 'Lleguen por arriba, desde Trinità dei Monti. No se puede sentar en los escalones (multa). Abajo, la Fontana della Barcaccia.', 'Piazza di Spagna'],
-  ['12:10', 'Via Condotti', 'Marcas de lujo, para mirar: Bulgari, Fendi, Valentino. Bajen hasta Via del Corso.', 'Via Condotti'],
-  ['12:35', 'Galleria Alberto Sordi', 'Los dos árboles de Navidad de Harry Potter. Al lado, la columna de Marco Aurelio.', 'Galleria Alberto Sordi'],
-  ['13:00', 'Ristorante Abruzzi', 'Almuerzo: la carbonara, el plato entero. Via del Vaccaro 1.', 'Ristorante Abruzzi, Via del Vaccaro'],
-  ['14:30', 'Piazza Venezia', 'El Vittoriano: escalinatas y Soldado Desconocido, gratis. Detrás del Campidoglio, vista del Foro.', 'Piazza Venezia'],
-  ['15:05', 'Pantheon', '~€7, con pasaporte. Miren arriba: el óculo. Adentro, la tumba de Rafael.', 'Pantheon'],
-  ['15:35', 'Piazza Navona', 'Las fuentes de Bernini y el mercado de Navidad.', 'Piazza Navona'],
-  ['16:20', 'Fontana di Trevi', 'Foto gratis desde la plaza. Luces ~16:40. La moneda: mano derecha, por sobre el hombro izquierdo.', 'Fontana di Trevi'],
-  ['16:45', 'Polo Ralph Lauren', 'Regalo: el jockey Polo Bear negro. Tax Free sobre €70, con pasaporte.', 'Polo Ralph Lauren, Via del Corso'],
-  ['17:00', 'Pandora', 'Regalo: el charm de Roma, el Coliseo con "Rome". Via del Corso 474.', 'Pandora, Via del Corso 474'],
-  ['17:25', 'San Crispino', 'Gelato, vaso chico. Solo sirven en vaso.', 'Il Gelato di San Crispino'],
-  ['17:40', 'Piazza del Quirinale', 'Roma de noche, con San Pedro iluminado al fondo. Fin del recorrido: al hotel. 🎄', 'Piazza del Quirinale']
+  ['11:45', 'Piazza di Spagna', 'Lleguen por arriba, desde Trinità dei Monti. No se puede sentar en los escalones (multa). Abajo, la Fontana della Barcaccia.', [41.9060, 12.4828]],
+  ['12:10', 'Via Condotti', 'Marcas de lujo, para mirar: Bulgari, Fendi, Valentino. Bajen hasta Via del Corso.', [41.9049, 12.4810]],
+  ['12:35', 'Galleria Alberto Sordi', 'Los dos árboles de Navidad de Harry Potter. Al lado, la columna de Marco Aurelio.', [41.9008, 12.4803]],
+  ['13:00', 'Ristorante Abruzzi', 'Almuerzo: la carbonara, el plato entero. Via del Vaccaro 1.', [41.8990, 12.4838]],
+  ['14:30', 'Piazza Venezia', 'El Vittoriano: escalinatas y Soldado Desconocido, gratis. Detrás del Campidoglio, vista del Foro.', [41.8946, 12.4831]],
+  ['15:05', 'Pantheon', '~€7, con pasaporte. Miren arriba: el óculo. Adentro, la tumba de Rafael.', [41.8986, 12.4769]],
+  ['15:35', 'Piazza Navona', 'Las fuentes de Bernini y el mercado de Navidad.', [41.8992, 12.4731]],
+  ['16:20', 'Fontana di Trevi', 'Foto gratis desde la plaza. Luces ~16:40. La moneda: mano derecha, por sobre el hombro izquierdo.', [41.9009, 12.4833]],
+  ['16:45', 'Polo Ralph Lauren', 'Regalo: el jockey Polo Bear negro. Tax Free sobre €70, con pasaporte.', [41.9041, 12.4799]],
+  ['17:00', 'Pandora', 'Regalo: el charm de Roma, el Coliseo con "Rome". Via del Corso 474.', [41.9065, 12.4795]],
+  ['17:25', 'San Crispino', 'Gelato, vaso chico. Solo sirven en vaso.', [41.9017, 12.4850]],
+  ['17:40', 'Piazza del Quirinale', 'Roma de noche, con San Pedro iluminado al fondo. Fin del recorrido: al hotel. 🎄', [41.8996, 12.4870]]
 ];
+const ARRIVE_M = 30;
+const DIRS = ['el norte', 'el noreste', 'el este', 'el sureste', 'el sur', 'el suroeste', 'el oeste', 'el noroeste'];
 const $ = id => document.getElementById(id);
 const KEY = 'roma-gafas-mie9';
 let i = 0;
-try { const h = parseInt(location.hash.slice(1), 10); if (h >= 1 && h <= STOPS.length) i = h - 1; else { const s = parseInt(localStorage.getItem(KEY), 10); if (s >= 0 && s < STOPS.length) i = s; } } catch (e) {}
+try {
+  const h = parseInt(location.hash.slice(1), 10);
+  if (h >= 1 && h <= STOPS.length) i = h - 1;
+  else { const s = parseInt(localStorage.getItem(KEY), 10); if (s >= 0 && s < STOPS.length) i = s; }
+} catch (e) {}
+
+// ---- navigation ----
+let navOn = false, watchId = null, pos = null, compass = null, course = null, paint = 0;
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+function distance(a, b) {
+  const R = 6371000, dLat = rad(b[0] - a[0]), dLng = rad(b[1] - a[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function bearing(a, b) {
+  const y = Math.sin(rad(b[1] - a[1])) * Math.cos(rad(b[0]));
+  const x = Math.cos(rad(a[0])) * Math.sin(rad(b[0])) - Math.sin(rad(a[0])) * Math.cos(rad(b[0])) * Math.cos(rad(b[1] - a[1]));
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+function fmtDist(m) {
+  if (m < 1000) return (Math.round(m / 10) * 10) + ' m';
+  return (m / 1000).toFixed(1).replace('.', ',') + ' km';
+}
+function renderNav() {
+  if (!navOn || !pos) return;
+  const here = [pos.latitude, pos.longitude], there = STOPS[i][3];
+  const d = distance(here, there), b = bearing(here, there);
+  const arrived = d <= ARRIVE_M;
+  $('card').classList.toggle('arrived', arrived);
+  if (arrived) {
+    $('dist').textContent = '¡Llegaste!';
+    $('dir').textContent = i < STOPS.length - 1 ? 'Desliza ▶ para la siguiente parada.' : 'Fin del recorrido.';
+    $('note').textContent = '';
+    $('arrow').style.transform = 'rotate(0deg) scale(.6)';
+    return;
+  }
+  $('dist').textContent = fmtDist(d);
+  $('dir').textContent = 'Hacia ' + DIRS[Math.round(b / 45) % 8] + ' · ~' + Math.max(1, Math.round(d / 80)) + ' min';
+  const head = compass !== null ? compass : course;
+  if (head !== null) {
+    $('arrow').style.transform = 'rotate(' + Math.round(b - head) + 'deg)';
+    $('note').textContent = pos.accuracy > 40 ? 'Ubicación aproximada (±' + Math.round(pos.accuracy) + ' m)' : 'En línea recta: por las calles es un poco más.';
+  } else {
+    $('arrow').style.transform = 'rotate(' + Math.round(b) + 'deg)';
+    $('note').textContent = 'Sin brújula: la flecha va con el norte arriba.';
+  }
+}
+function schedule() {
+  // Repaint at most ~5 times a second: the panel runs at 30 Hz and sensors fire faster.
+  const now = Date.now();
+  if (now - paint > 200) { paint = now; renderNav(); }
+}
+function onOrient(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
+  else if (e.absolute && typeof e.alpha === 'number') h = (360 - e.alpha) % 360;
+  if (h !== null) { compass = h; schedule(); }
+}
+function onPos(p) {
+  pos = p.coords;
+  if (typeof p.coords.heading === 'number' && !isNaN(p.coords.heading) && (p.coords.speed || 0) > 0.6) course = p.coords.heading;
+  paint = 0; schedule();
+}
+function onPosErr(err) {
+  if (err.code === 1) {
+    $('dist').textContent = 'Sin permiso';
+    $('dir').textContent = 'Toca con el dedo del medio → Permisos, y activa la ubicación.';
+    $('note').textContent = '';
+  } else if (!pos) {
+    $('dir').textContent = 'Buscando señal de ubicación…';
+  }
+}
+function startSensors() {
+  if (!('geolocation' in navigator)) { onPosErr({ code: 2 }); return; }
+  if (watchId === null) watchId = navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+  addEventListener('deviceorientationabsolute', onOrient);
+  addEventListener('deviceorientation', onOrient);
+}
+function stopSensors() {
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  removeEventListener('deviceorientationabsolute', onOrient);
+  removeEventListener('deviceorientation', onOrient);
+}
+async function toggleNav() {
+  if (navOn) {
+    navOn = false; stopSensors();
+  } else {
+    navOn = true;
+    // Permission prompts must come from the wearer's own action (this pinch).
+    try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) {}
+    $('dist').textContent = '…'; $('dir').textContent = 'Buscando tu ubicación…'; $('note').textContent = '';
+    startSensors();
+  }
+  show();
+}
+
+// ---- stops ----
 function show() {
-  const [t, n, w, nav] = STOPS[i];
+  const [t, n, w] = STOPS[i];
   $('time').textContent = t;
   $('count').textContent = (i + 1) + ' de ' + STOPS.length;
   $('name').textContent = n;
   $('what').textContent = w;
-  $('say').textContent = 'Di: "Hey Meta, navigate me to ' + nav + '"';
-  $('dots').textContent = '●'.repeat(i + 1) + '○'.repeat(STOPS.length - i - 1);
   $('prev').disabled = i === 0;
   $('next').disabled = i === STOPS.length - 1;
+  $('go').textContent = navOn ? 'Parar' : 'Navegar';
+  $('card').classList.toggle('navigating', navOn);
+  $('card').classList.remove('arrived');
+  $('hint').textContent = navOn ? 'Pellizca para parar · desliza ◀ ▶ para cambiar de parada' : 'Desliza ◀ ▶ para cambiar de parada · pellizca para navegar';
   try { localStorage.setItem(KEY, String(i)); history.replaceState(null, '', '#' + (i + 1)); } catch (e) {}
+  paint = 0; renderNav();
 }
 function go(d) { const j = Math.min(STOPS.length - 1, Math.max(0, i + d)); if (j !== i) { i = j; show(); } }
-$('prev').addEventListener('click', () => go(-1));
-$('next').addEventListener('click', () => go(1));
+$('prev').addEventListener('click', () => { go(-1); $('go').focus(); });
+$('next').addEventListener('click', () => { go(1); $('go').focus(); });
+$('go').addEventListener('click', toggleNav);
+// Left/right swipes arrive as arrow keys: they change the stop instead of
+// moving focus, so focus stays on Navegar and a pinch always toggles it.
 addEventListener('keydown', e => {
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { go(1); e.preventDefault(); }
-  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { go(-1); e.preventDefault(); }
+  if (e.key === 'ArrowRight') { go(1); $('go').focus(); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') { go(-1); $('go').focus(); e.preventDefault(); }
 });
 addEventListener('hashchange', () => { const h = parseInt(location.hash.slice(1), 10); if (h >= 1 && h <= STOPS.length && h - 1 !== i) { i = h - 1; show(); } });
 let x0 = null;
 addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
 addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); x0 = null; }, { passive: true });
+// Release the sensors while the app is hidden; resume if it was navigating.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopSensors();
+  else if (navOn) startSensors();
+});
 show();
-$('next').focus();
+$('go').focus();
 }
 </script>
 </body>
