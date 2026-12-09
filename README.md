@@ -3,7 +3,7 @@
 Web Apps for Meta Ray-Ban Display glasses (developer preview), served with GitHub Pages.
 
 - `index.html`: hub listing every app.
-- `roma/telefono.html`: phone page (not for the glasses). Per stop: a `meta-ai://promptresponse?prompttext=…&enableautosend=true&entrylocation=TAB_COMPOSER` deep link that asks Meta AI to navigate (route seen in Instagram's Android code, undocumented), and a share-sheet button with a Google Maps link (the flow Meta documents).
+- `roma/telefono.html`: phone page (not for the glasses). Per stop, a share-sheet button with the place's Google Maps short link (maps.app.goo.gl), the same thing Google Maps shares; pick Meta AI and navigation starts on the glasses. A `meta-ai://promptresponse?prompttext=…&enableautosend=true` deep link (seen in Instagram's Android code) only types the request into the Meta AI chat, so it was dropped.
 - `roma/prueba.html`: glasses test of which link types, if any, hand off to Meta's navigation. On 9 Dec, options 1–6 (Google Maps, geo:, google.navigation:, Apple Maps) did nothing on the glasses.
 - `roma/`: Rome walking route for Wed 9 Dec 2026, one stop per screen. Pinch starts in-app navigation: an arrow and the straight-line distance to the stop, from the phone's location (`navigator.geolocation`) and the glasses' compass (`deviceorientationabsolute`). Left/right swipes change the stop.
 

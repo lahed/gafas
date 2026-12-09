@@ -6,11 +6,10 @@
 <meta name="description" content="Desde el teléfono: manda cada parada de Roma a la navegación de las Meta Ray-Ban Display.">
 <title>Roma · navegar desde el teléfono</title>
 <style>
-/* Phone page (not for the glasses). Two ways to hand a stop to Meta's own
-   navigation on the glasses, both through the Meta AI app:
-   1. meta-ai://promptresponse deep link that types and sends "Navigate me to …"
-      (route and parameters seen in Instagram's Android code; not documented).
-   2. The system share sheet with a Google Maps link, the flow Meta documents. */
+/* Phone page (not for the glasses). Hands a stop to Meta's own navigation on
+   the glasses the way Google Maps does: the system share sheet with the
+   place's maps.app.goo.gl short link, sent to the Meta AI app. Felipe checked
+   on 9 Dec 2026 that sharing from Google Maps to Meta AI starts navigation. */
 :root{color-scheme:light dark;--bg:#fff;--ink:#14181c;--dim:#5b6670;--line:#dfe3e7;--btn:#0b63ce;--btn2:#eef2f6}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1215;--ink:#eef1f4;--dim:#9aa5af;--line:#262c32;--btn:#4b9bff;--btn2:#1b2127}}
 *{box-sizing:border-box;margin:0}
@@ -23,9 +22,9 @@ li{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:gri
 .head b{font-variant-numeric:tabular-nums;color:var(--dim);font-weight:600;min-width:46px}
 .head span{font-weight:650}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-a.btn,button{display:block;text-align:center;font:inherit;font-size:15px;font-weight:600;border-radius:10px;padding:10px 8px;text-decoration:none;border:0;cursor:pointer}
-a.btn{background:var(--btn);color:#fff}
+button{display:block;text-align:center;font:inherit;font-size:15px;font-weight:600;border-radius:10px;padding:10px 8px;text-decoration:none;border:0;cursor:pointer}
 button{background:var(--btn2);color:var(--ink)}
+button.main{background:var(--btn);color:#fff}
 details{color:var(--dim);margin-top:20px;font-size:15px}
 details p{margin-top:8px}
 code{font-size:13px;word-break:break-all}
@@ -33,42 +32,43 @@ code{font-size:13px;word-break:break-all}
 </head>
 <body>
 <h1>Roma · navegar con las gafas</h1>
-<p class="lead">Desde el teléfono, con las Display conectadas. <b>1</b> abre Meta AI y le pide la navegación solo. <b>2</b> abre el menú Compartir: elige Meta AI.</p>
+<p class="lead">Desde el teléfono, con las Display conectadas: toca <b>Compartir</b> y elige <b>Meta AI</b>. Manda el mismo link que comparte Google Maps, así que la navegación parte en las gafas. Si no parte, prueba <b>Con nombre</b>.</p>
 <ol id="list"></ol>
 <details>
   <summary>Cómo funciona</summary>
-  <p><b>1. Meta AI directo</b> usa un link interno de la app Meta AI (<code>meta-ai://promptresponse</code>) que escribe y envía "Navigate me to …". Meta no lo documenta: es una prueba.</p>
-  <p><b>2. Compartir</b> es el camino que Meta documenta: compartir un lugar de mapas con la app Meta AI.</p>
+  <p>Es el camino que Meta documenta: compartir un lugar de mapas con la app Meta AI. Cada parada lleva el link corto de Google Maps (maps.app.goo.gl) del lugar exacto. <b>Compartir</b> manda solo el link; <b>Con nombre</b> manda el nombre y el link en un texto.</p>
 </details>
 <script>
 {
 const STOPS = [
-  ['11:45', 'Piazza di Spagna', 41.9060, 12.4828], ['12:10', 'Via Condotti', 41.9049, 12.4810],
-  ['12:35', 'Galleria Alberto Sordi', 41.9008, 12.4803], ['13:00', 'Ristorante Abruzzi', 41.8990, 12.4838],
-  ['14:30', 'Piazza Venezia', 41.8946, 12.4831], ['15:05', 'Pantheon', 41.8986, 12.4769],
-  ['15:35', 'Piazza Navona', 41.8992, 12.4731], ['16:20', 'Fontana di Trevi', 41.9009, 12.4833],
-  ['16:45', 'Polo Ralph Lauren, Via del Corso', 41.9041, 12.4799], ['17:00', 'Pandora, Via del Corso 474', 41.9065, 12.4795],
-  ['17:25', 'Il Gelato di San Crispino', 41.9017, 12.4850], ['17:40', 'Piazza del Quirinale', 41.8996, 12.4870]
+  ['11:45', 'Piazza di Spagna', 'https://maps.app.goo.gl/tNmWRnrAJG4cbZVm9'],
+  ['12:10', 'Via Condotti', 'https://maps.app.goo.gl/hRR8wZ12vEZx1yXh8'],
+  ['12:35', 'Galleria Alberto Sordi', 'https://maps.app.goo.gl/GLgRuBQaAgttBUZq5'],
+  ['13:00', 'Ristorante Abruzzi', 'https://maps.app.goo.gl/AkzMkjGRrK2GRVEg8'],
+  ['14:30', 'Piazza Venezia', 'https://maps.app.goo.gl/DCu2VQxXxHv56uaV7'],
+  ['15:05', 'Pantheon', 'https://maps.app.goo.gl/hNWPAAK3Qy9N7CLv6'],
+  ['15:35', 'Piazza Navona', 'https://maps.app.goo.gl/j9MVj876Bd2ucJZW7'],
+  ['16:20', 'Fontana di Trevi', 'https://maps.app.goo.gl/tU29Mo58siBxwg2g8'],
+  ['16:45', 'Polo Ralph Lauren', 'https://maps.app.goo.gl/vqjgAbrpwRuZb4SLA'],
+  ['17:00', 'Pandora', 'https://maps.app.goo.gl/KndVtX3RoxCjPbo4A'],
+  ['17:25', 'Il Gelato di San Crispino', 'https://maps.app.goo.gl/eBEdbmFo9wGoeYwv5'],
+  ['17:40', 'Piazza del Quirinale', 'https://maps.app.goo.gl/RLQrzgMd7x3my8uP7']
 ];
 const list = document.getElementById('list');
-for (const [t, name, lat, lng] of STOPS) {
-  const place = name + ', Rome, Italy';
-  const deep = 'meta-ai://promptresponse?prompttext=' + encodeURIComponent('Navigate me to ' + place)
-    + '&enableautosend=true&entrylocation=TAB_COMPOSER';
-  const maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name + ', Roma');
+for (const [t, name, link] of STOPS) {
   const li = document.createElement('li');
-  li.innerHTML = '<div class="head"><b></b><span></span></div><div class="row"><a class="btn">1 · Meta AI directo</a><button type="button">2 · Compartir</button></div>';
+  li.innerHTML = '<div class="head"><b></b><span></span></div><div class="row"><button type="button" class="main">Compartir</button><button type="button">Con nombre</button></div>';
   li.querySelector('b').textContent = t;
   li.querySelector('span').textContent = name;
-  li.querySelector('a').href = deep;
-  li.querySelector('button').addEventListener('click', async () => {
-    if (navigator.share) {
-      try { await navigator.share({ title: name, text: name + ', Roma', url: maps }); } catch (e) {}
-    } else {
-      location.href = maps;
-    }
-  });
+  const [onlyLink, withName] = li.querySelectorAll('button');
+  // Google Maps shares its maps.app.goo.gl short link; Meta AI reads the place from it.
+  onlyLink.addEventListener('click', () => share({ url: link }, link));
+  withName.addEventListener('click', () => share({ text: name + ', Roma\n' + link }, link));
   list.appendChild(li);
+}
+async function share(data, link) {
+  if (navigator.share) { try { await navigator.share(data); } catch (e) {} }
+  else location.href = link;
 }
 }
 </script>
